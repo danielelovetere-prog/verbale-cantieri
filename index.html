@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sopralluoghi</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2F5D6B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sopralluoghi">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="img/icona-180.png">
+<link rel="icon" href="img/icona-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="testa"></header>
+<main id="vista"></main>
+<nav id="barra" hidden></nav>
+
+<input id="scatta" type="file" accept="image/*" capture="environment" hidden aria-label="Scatta foto">
+<input id="libreria" type="file" accept="image/*" multiple hidden aria-label="Scegli dalla libreria">
+
+<dialog id="foglio"></dialog>
+<div id="avviso" role="status" aria-live="polite"></div>
+
+<script src="exif.js"></script>
+<script src="documenti.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
