@@ -70,9 +70,9 @@ function creaPdf(blocchi, st) {
   const righe = (arr, x, corpo, o = {}) => { for (const r of arr) { serve(corpo * 1.38); y += corpo * 1.38; testo(r, x, y - corpo * .3, corpo, o); } };
   nuova();
 
-  for (const b of blocchi) {
+  for (const [bi, b] of blocchi.entries()) {
     if (b.t === 'titolo') { righe(aCapo(b.testo, 21, LW, true), M, 21, { b: 1 }); y += 2; }
-    else if (b.t === 'h') { y += 16; serve(70); righe([b.testo], M, 13, { b: 1, c: st.colore }); y += 5; }
+    else if (b.t === 'h') { y += 16; const nx = blocchi[bi + 1]; serve(nx?.t === 'pianta' ? 60 + Math.min(LW / nx.img.w, 520 / nx.img.h) * nx.img.h : nx?.t === 'foto' ? 50 + Math.min(250 / nx.img.w, 230 / nx.img.h) * nx.img.h : 70); righe([b.testo], M, 13, { b: 1, c: st.colore }); y += 5; }
     else if (b.t === 'p') { righe(aCapo(b.testo, 10, LW, b.b), M, 10, { b: b.b, c: b.grigio ? GRIGIO : INK }); y += 5; }
     else if (b.t === 'kv' || b.t === 'tab') {
       const tab = b.t === 'tab', lar = (tab ? b.largh : [27, 73]).map(p => p * LW / 100);
@@ -93,6 +93,14 @@ function creaPdf(blocchi, st) {
       if (tab) { serve(60); fila(b.testa, true); }
       b.righe.forEach(r => fila(r));
       y += 6;
+    }
+    else if (b.t === 'pianta') {
+      const s = Math.min(LW / b.img.w, 520 / b.img.h), w = b.img.w * s, h = b.img.h * s;
+      serve(h + 34);
+      righe(aCapo(b.titolo, 11, LW, true), M, 11, { b: 1 }); y += 4;
+      immagine(b.img, M + (LW - w) / 2, y, w, h); y += h + 10;
+      for (const r of b.righe) righe(aCapo(r, 9.5, LW), M, 9.5);
+      y += 16;
     }
     else if (b.t === 'foto') {
       const s = Math.min(250 / b.img.w, 230 / b.img.h), w = b.img.w * s, h = b.img.h * s;
@@ -207,6 +215,9 @@ function creaDocx(blocchi, st) {
     else if (b.t === 'p') corpo += par(run(b.testo, { b: b.b, c: b.grigio && '6B655E' }));
     else if (b.t === 'kv') corpo += tabella([27, 73], b.righe.map(r => [par(run(r[0], { b: 1 }), cella), par(run(r[1]), cella)]), true);
     else if (b.t === 'tab') corpo += tabella(b.largh, [b.testa.map(c => par(run(c, { b: 1, c: 'FFFFFF' }), cella)), ...b.righe.map(r => r.map(c => par(run(c), cella)))], true, true);
+    else if (b.t === 'pianta') {
+      corpo += par(run(b.titolo, { b: 1, sz: 11 })) + par(img(b.img, Math.min(480, 520 * b.img.w / b.img.h)), '<w:jc w:val="center"/>') + b.righe.map(r => par(run(r), '<w:spacing w:after="0"/>')).join('') + par('');
+    }
     else if (b.t === 'foto') {
       const w = Math.min(240, 230 * b.img.w / b.img.h);
       corpo += tabella([53, 47], [[par(img(b.img, w)), par(run(b.titolo, { b: 1, sz: 11 })) + b.righe.map(r => par(run(r, { sz: 8.5, c: '6B655E' }), '<w:spacing w:after="0"/>')).join('') + par(run(b.testo || ''), '<w:spacing w:before="100"/>') + (b.rosso ? par(run(b.rosso, { b: 1, c: 'A8342A' })) : '')]]);

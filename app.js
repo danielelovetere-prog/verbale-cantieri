@@ -4,8 +4,7 @@ const STUDI = {
   dlv: { nome: 'arch. Daniele Lo Vetere', colore: '#2F5D6B', logo: 'img/logo-dlv.jpg', piede: ['arch. Daniele Lo Vetere · Via Colle Lungo Prima Strada 5 — 00039 Zagarolo (RM)', 'daniele@naturaldomus.com · +39 328 906 8142'] },
   nd: { nome: 'Natural Domus s.r.l.s.', colore: '#708030', logo: 'img/logo-nd.jpg', piede: ['Natural Domus s.r.l.s. · Via Colle Lungo Prima Strada 5 — 00039 Zagarolo (RM) · P.IVA 14324931007', 'www.naturaldomus.com · info@naturaldomus.com · +39 320 260 3818 · +39 328 906 8142'] }
 };
-const TIPI = ['Rilievo stato di fatto', 'Avanzamento lavori', 'Controllo sicurezza', 'Verifica difformità', 'Consegna lavori', 'Collaudo / fine lavori', 'Danni / contenzioso', 'Preliminare per preventivo'];
-const METEO = ['Sereno', 'Nuvoloso', 'Pioggia', 'Vento forte', 'Neve / gelo'];
+const TIPI = ['Rilievo stato di fatto', 'Avanzamento lavori', 'Verifica difformità', 'Consegna lavori', 'Collaudo / fine lavori', 'Danni / contenzioso', 'Perizia', 'APE / Progetto termico', 'Preliminare per preventivo'];
 const RUOLI = ['Direttore dei lavori', 'Coordinatore sicurezza', 'Progettista', 'Tecnico incaricato', 'Committente', 'Impresa', 'Capocantiere', 'Operaio / artigiano', 'Amministratore di condominio', 'Tecnico comunale', 'Altro'];
 const CATEGORIE = ['Stato di fatto', 'Avanzamento', 'Criticità', 'Sicurezza', 'Dettaglio', 'Impianti', 'Materiali'];
 const VERIFICHE = {
@@ -13,8 +12,10 @@ const VERIFICHE = {
   'Documenti in cantiere': ['Titolo edilizio (CILA, SCIA, PdC)', 'Notifica preliminare', 'PSC', 'POS delle imprese', 'PiMUS (se c’è ponteggio)', 'DURC e patente a crediti', 'Giornale dei lavori'],
   'Esecuzione': ['Lavori conformi al progetto', 'Materiali conformi al capitolato', 'Tempi conformi al cronoprogramma']
 };
+const AMBIENTI = ['Ingresso', 'Soggiorno', 'Cucina', 'Camera', 'Bagno', 'Disimpegno', 'Corridoio', 'Ripostiglio', 'Studio', 'Balcone', 'Terrazzo', 'Cantina', 'Garage / box', 'Locale tecnico'];
+const COLORI = ['#2F7FC1', '#D9822B', '#3C9D5D', '#C0392B', '#8E5BB5', '#C9A227', '#17A2A2', '#D35D9B'];
 const ESITI = { ok: 'Conforme', no: 'Non conforme', na: 'Non applicabile' };
-const PASSI = ['Cantiere', 'Presenti', 'Foto', 'Verifiche', 'Note', 'Firme', 'Verbale'];
+const PASSI = ['Cantiere', 'Presenti', 'Planimetria', 'Foto', 'Verifiche', 'Note', 'Firme', 'Verbale'];
 
 /* ---------- Utilità ---------- */
 const $ = s => document.querySelector(s);
@@ -61,16 +62,17 @@ document.addEventListener('visibilitychange', () => document.hidden && salvaOra(
 
 function nuovoSop(da) {
   const d = new Date();
-  const s = { id: nid(), creato: +d, mod: +d, passo: 0, studio: 'dlv', tipo: '', cantiere: '', indirizzo: '', pos: null, committente: '', impresa: '', pratica: '', data: giorno(d), inizio: ora(d), fine: '', meteo: '', temp: '', presenti: [{ nome: STUDI.dlv.nome, ruolo: 'Tecnico incaricato', ditta: '', tel: '' }], verifiche: {}, lavori: '', note: '', riservate: '', azioni: [], prossimo: '' };
+  const s = { id: nid(), creato: +d, mod: +d, passo: 0, studio: 'dlv', tipo: '', cantiere: '', indirizzo: '', pos: null, committente: '', impresa: '', pratica: '', data: giorno(d), inizio: ora(d), fine: '', presenti: [{ nome: STUDI.dlv.nome, ruolo: 'Tecnico incaricato', ditta: '', tel: '' }], verifiche: {}, lavori: '', note: '', riservate: '', azioni: [], prossimo: '', piante: [] };
   if (da) {
     for (const k of ['studio', 'tipo', 'cantiere', 'indirizzo', 'pos', 'committente', 'impresa', 'pratica']) s[k] = da[k];
     s.presenti = da.presenti.map(({ firma, ...p }) => p);
+    s.piante = (da.piante || []).map(p => ({ ...p, zone: p.zone.map(z => ({ ...z })) }));
     s.azioni = da.azioni.filter(a => !a.fatto).map(a => ({ ...a, prec: a.prec || da.data }));
   }
   return s;
 }
 async function apri(s) {
-  cur = s; pronti = null;
+  cur = s; pronti = null; s.piante ||= [];
   foto = (await dbo('foto', 'readonly', o => o.index('sop').getAll(s.id))).sort((a, b) => a.ord - b.ord);
   foto.forEach(f => f.url = URL.createObjectURL(f.blob));
   disegna();
@@ -132,7 +134,7 @@ $('#libreria').addEventListener('change', async e => {
   const file = [...e.target.files]; e.target.value = ''; if (!file.length || !cur) return;
   let n = 0, senza = 0, ultima;
   for (const x of file) { avvisa(`Carico ${n + 1} di ${file.length}…`); try { ultima = await aggiungiFoto(x, false); n++; if (ultima.gps === 'no') senza++; } catch (er) { console.error(er); } }
-  cur.passo = 2; disegna();
+  cur.passo = PASSI.indexOf('Foto'); disegna();
   if (file.length === 1 && ultima) schedaFoto(ultima);
   avvisa(`Foto aggiunte: ${n} di ${file.length}.` + (senza ? ` Senza posizione: ${senza}.` : ''));
 });
@@ -148,8 +150,9 @@ function schedaFoto(f) {
     <label for="fd">Descrizione della foto ${n}</label>
     <textarea id="fd" data-f="desc" placeholder="Cosa si vede? Tocca il microfono sulla tastiera per dettare.">${esc(f.desc)}</textarea>
     <span class="eti">Tipo di foto</span><div class="chips">${CATEGORIE.map(c => `<button data-cat="${c}" class="${c === f.cat ? 'si' : ''}">${c}</button>`).join('')}</div>
-    <label for="fz">Zona o ambiente</label><input id="fz" data-f="zona" value="${esc(f.zona)}" list="zone" placeholder="Es. piano terra, bagno, facciata nord">
-    <datalist id="zone">${[...new Set(foto.map(x => x.zona).filter(Boolean))].map(z => `<option value="${esc(z)}">`).join('')}</datalist>
+    <label for="fz">Zona o ambiente</label>${nomiAmbienti().length ? `<div class="chips">${nomiAmbienti().map(z => `<button data-zona="${esc(z)}" class="${z === f.zona ? 'si' : ''}">${esc(z)}</button>`).join('')}</div>` : ''}<input id="fz" data-f="zona" value="${esc(f.zona)}" list="zone" placeholder="Es. piano terra, bagno, facciata nord">
+    <datalist id="zone">${[...new Set([...nomiAmbienti(), ...foto.map(x => x.zona)].filter(Boolean))].map(z => `<option value="${esc(z)}">`).join('')}</datalist>
+    ${cur.piante.length ? `<button class="btn" data-a="cono">${f.cono ? 'Punto di ripresa segnato: modifica' : 'Segna sulla planimetria da dove l’hai scattata'}</button>` : ''}
     <div id="crit" ${/Criticità|Sicurezza/.test(f.cat) ? '' : 'hidden'}><label for="fc">Cosa va fatto</label><input id="fc" data-f="cosa" value="${esc(f.cosa)}" placeholder="Finisce tra le prescrizioni del verbale">
     <div class="due"><div><label for="fi">Chi</label><input id="fi" data-f="chi" value="${esc(f.chi)}"></div><div><label for="fe">Entro</label><input id="fe" type="date" data-f="entro" value="${esc(f.entro)}"></div></div></div>
     <button class="btn pieno" data-a="altra">${I.cam} Salva e scatta un’altra</button>
@@ -160,7 +163,9 @@ function schedaFoto(f) {
   d.oninput = e => { if (e.target.dataset.f) { f[e.target.dataset.f] = e.target.value; segna(); } };
   d.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.zona != null) { f.zona = f.zona === b.dataset.zona ? '' : b.dataset.zona; $('#fz').value = f.zona; d.querySelectorAll('[data-zona]').forEach(x => x.classList.toggle('si', x.dataset.zona === f.zona)); return segna(); }
     if (b.dataset.cat) { f.cat = f.cat === b.dataset.cat ? '' : b.dataset.cat; d.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('si', x.dataset.cat === f.cat)); $('#crit').hidden = !/Criticità|Sicurezza/.test(f.cat); return segna(); }
+    if (b.dataset.a === 'cono') { clearTimeout(t); await salvaFoto(f); return schedaCono(f); }
     if (b.dataset.a === 'altra') $('#scatta').click(); // prima di ogni attesa: iPhone lo richiede
     if (b.dataset.a === 'via') {
       if (!confirm('Elimino questa foto? Non si può recuperare.')) return;
@@ -188,26 +193,225 @@ async function comeJpeg(src) {
   return { bytes: new Uint8Array(await (await jpeg(c, .93)).arrayBuffer()), w: c.width, h: c.height };
 }
 
+/* ---------- Planimetria con ambienti disegnati a dito ---------- */
+const nomiAmbienti = () => [...new Set((cur?.piante || []).flatMap(p => p.zone.map(z => z.nome)).filter(Boolean))];
+const immaginiPianta = new Map();
+function immaginePianta(p) { let i = immaginiPianta.get(p.id); if (!i || i.src !== p.img) { i = carica(p.img); i.src = p.img; immaginiPianta.set(p.id, i); } return i; }
+function areaPol(pt) { let a = 0; for (let i = 0, j = pt.length - 1; i < pt.length; j = i++) a += pt[j][0] * pt[i][1] - pt[i][0] * pt[j][1]; return a / 2; }
+function centro(pt) {
+  const a = areaPol(pt); if (Math.abs(a) < 1) return pt.reduce((s, q) => [s[0] + q[0] / pt.length, s[1] + q[1] / pt.length], [0, 0]);
+  let cx = 0, cy = 0; for (let i = 0, j = pt.length - 1; i < pt.length; j = i++) { const k = pt[j][0] * pt[i][1] - pt[i][0] * pt[j][1]; cx += (pt[j][0] + pt[i][0]) * k; cy += (pt[j][1] + pt[i][1]) * k; }
+  return [cx / (6 * a), cy / (6 * a)];
+}
+function dentro(q, pt) { let d = false; for (let i = 0, j = pt.length - 1; i < pt.length; j = i++) if ((pt[i][1] > q[1]) !== (pt[j][1] > q[1]) && q[0] < (pt[j][0] - pt[i][0]) * (q[1] - pt[i][1]) / (pt[j][1] - pt[i][1]) + pt[i][0]) d = !d; return d; }
+// Disegna planimetria + ambienti su una tela; k = scala rispetto all'immagine salvata
+async function rendiPianta(c, p, k, o) { disegnaPianta(c, await immaginePianta(p), p, k, o); }
+const BLU = '#2F5D6B', ROSSO = '#B03A2E';
+// Grafica leggera: campiture molto trasparenti, linee sottili, coni visivi numerati come le foto
+function disegnaPianta(c, im, p, k, o = {}) {
+  const x = c.getContext('2d'), L = Math.max(p.w, p.h) * k, sottile = Math.max(1, L / 1100);
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+  x.lineJoin = x.lineCap = 'round';
+  const campo = (traccia, col, forte) => { x.beginPath(); traccia(); x.closePath(); x.globalAlpha = forte ? .22 : .1; x.fillStyle = col; x.fill(); x.globalAlpha = .85; x.lineWidth = sottile; x.strokeStyle = col; x.stroke(); x.globalAlpha = 1; };
+  for (const z of p.zone) campo(() => z.pts.forEach(([a, b], i) => x[i ? 'lineTo' : 'moveTo'](a * k, b * k)), z.colore, z === o.sel);
+  if (o.rett) { const [a, b, e, f] = o.rett; campo(() => x.rect(a, b, e - a, f - b), COLORI[p.zone.length % COLORI.length], true); }
+  const fs = Math.max(9, L / 80); x.font = `500 ${fs}px Helvetica, Arial, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (const z of p.zone) { if (!z.nome) continue; const [a, b] = centro(z.pts); x.lineWidth = fs / 4; x.strokeStyle = '#ffffffd9'; x.strokeText(z.nome, a * k, b * k); x.fillStyle = '#3a3a3a'; x.fillText(z.nome, a * k, b * k); }
+  const R = L / 13, ap = Math.PI / 6, rc = Math.max(7, L / 95);
+  foto.forEach((g, i) => {
+    const q = g.id === o.fid ? o.cono : g.cono; if (!q || q.pianta !== p.id) return;
+    const col = g.id === o.fid ? ROSSO : BLU, cx = q.x * k, cy = q.y * k;
+    x.beginPath(); x.moveTo(cx, cy); x.arc(cx, cy, R, q.ang - ap, q.ang + ap); x.closePath();
+    x.globalAlpha = .16; x.fillStyle = col; x.fill(); x.globalAlpha = .8; x.lineWidth = sottile; x.strokeStyle = col; x.stroke(); x.globalAlpha = 1;
+    x.beginPath(); x.arc(cx, cy, rc, 0, 7); x.fillStyle = '#fff'; x.fill(); x.lineWidth = sottile * 1.2; x.strokeStyle = col; x.stroke();
+    x.font = `600 ${rc * 1.05}px Helvetica, Arial, sans-serif`; x.fillStyle = col; x.fillText(String(i + 1), cx, cy + rc * .05);
+  });
+  x.textAlign = 'start'; x.textBaseline = 'alphabetic';
+}
+async function piantaJpeg(p, max) {
+  const k = Math.min(1, max / Math.max(p.w, p.h)), c = suTela(p.w * k, p.h * k); await rendiPianta(c, p, k);
+  return { bytes: new Uint8Array(await (await jpeg(c, .88)).arrayBuffer()), w: c.width, h: c.height };
+}
+function anteprime() {
+  document.querySelectorAll('canvas[data-anteprima]').forEach(c => { const p = cur.piante[c.dataset.anteprima], k = Math.min(1, 900 / Math.max(p.w, p.h)); c.width = Math.round(p.w * k); c.height = Math.round(p.h * k); rendiPianta(c, p, k).catch(console.error); });
+}
+async function pdfPagine(file) {
+  const pdfjs = await import('./pdfjs/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs/pdf.worker.min.mjs', location.href).href;
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }), doc = await task.promise, out = [];
+  try {
+    for (let i = 1; i <= Math.min(doc.numPages, 10); i++) {
+      const pg = await doc.getPage(i), v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 2200 / Math.max(v1.width, v1.height) });
+      const c = suTela(vp.width, vp.height), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      await pg.render({ canvas: c, canvasContext: x, viewport: vp }).promise; out.push(c);
+    }
+  } finally { task.destroy(); }
+  return out;
+}
+async function immagineTela(file) {
+  const u = URL.createObjectURL(file);
+  try {
+    const im = await carica(u), k = Math.min(1, 2200 / Math.max(im.naturalWidth, im.naturalHeight)), c = suTela(im.naturalWidth * k, im.naturalHeight * k), x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); return [c];
+  } finally { URL.revokeObjectURL(u); }
+}
+function sceltaPianta() {
+  const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*,application/pdf,.pdf';
+  i.onchange = async () => {
+    const file = i.files[0]; if (!file || !cur) return; const s = cur, pdf = /pdf/i.test(file.type) || /\.pdf$/i.test(file.name);
+    try {
+      if (pdf) avvisa('Apro il PDF…');
+      const tele = pdf ? await pdfPagine(file) : await immagineTela(file), nuove = [];
+      for (const [n, c] of tele.entries()) {
+        const base = s.piante.length ? `Planimetria ${s.piante.length + 1}` : 'Planimetria';
+        nuove.push({ id: nid(), nome: tele.length > 1 ? `Planimetria pag. ${n + 1}` : base, img: c.toDataURL('image/jpeg', .9), w: c.width, h: c.height, zone: [] });
+      }
+      s.piante.push(...nuove); salva();
+      if (tele.length > 1) avvisa(`Il PDF ha ${tele.length} pagine: le ho caricate tutte. Elimina quelle che non servono.`);
+      if (cur === s) { disegna(true); schedaPianta(nuove[0]); }
+    } catch (e) { console.error(e); avvisa(pdf ? 'Non riesco ad aprire questo PDF. Prova con uno screenshot della pagina.' : 'Non riesco ad aprire questa immagine.'); }
+  };
+  i.click();
+}
+// Zoom a due dita (o rotellina) sulla planimetria; un dito solo disegna
+function zoomabile(c, h) {
+  const box = c.parentElement, dita = new Map(); let s = 1, tx = 0, ty = 0, pinza = null, fermo = false;
+  const applica = () => {
+    s = Math.max(1, Math.min(10, s)); const w = c.offsetWidth, hh = c.offsetHeight;
+    tx = Math.min(0, Math.max(w - w * s, tx)); ty = Math.min(0, Math.max(hh - hh * s, ty));
+    c.style.transform = `translate(${tx}px,${ty}px) scale(${s})`; box.classList.toggle('zoomata', s > 1.01);
+  };
+  const scala = (ns, mx, my) => { const r = box.getBoundingClientRect(), px = (mx - r.left - tx) / s, py = (my - r.top - ty) / s; s = ns; s = Math.max(1, Math.min(10, s)); tx = mx - r.left - px * s; ty = my - r.top - py * s; applica(); };
+  const misura = () => { const [a, b] = [...dita.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; };
+  c.onpointerdown = e => {
+    dita.set(e.pointerId, [e.clientX, e.clientY]); try { c.setPointerCapture(e.pointerId); } catch (_) { }
+    if (dita.size === 2) { h.annulla(); fermo = true; const q = misura(); pinza = { ...q, s0: s, tx0: tx, ty0: ty }; return; }
+    if (dita.size === 1 && !fermo) h.giu(e);
+  };
+  c.onpointermove = e => {
+    if (!dita.has(e.pointerId)) return; dita.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinza && dita.size >= 2) {
+      const q = misura(), r = box.getBoundingClientRect(), px = (pinza.m[0] - r.left - pinza.tx0) / pinza.s0, py = (pinza.m[1] - r.top - pinza.ty0) / pinza.s0;
+      s = Math.max(1, Math.min(10, pinza.s0 * q.d / pinza.d)); tx = q.m[0] - r.left - px * s; ty = q.m[1] - r.top - py * s; applica();
+    } else if (!fermo) h.muovi(e);
+  };
+  c.onpointerup = c.onpointercancel = e => {
+    if (!dita.delete(e.pointerId)) return;
+    if (pinza) { if (dita.size < 2) pinza = null; }
+    else if (!fermo) h.su(e);
+    if (!dita.size) fermo = false;
+  };
+  c.onwheel = e => { e.preventDefault(); scala(s * Math.exp(-e.deltaY / 300), e.clientX, e.clientY); };
+  return { scala: () => s, adatta: () => { s = 1; tx = ty = 0; applica(); } };
+}
+function schedaCono(f) {
+  const n = foto.indexOf(f) + 1; let p = cur.piante.find(q => q.id === f.cono?.pianta) || cur.piante[0], tmp = f.cono ? { ...f.cono } : null, im = null, giu = null;
+  const html = () => `<h2>Da dove hai scattato la foto ${n}?</h2><p class="guida">Tocca il punto in cui eri e, senza staccare, trascina il dito verso dove guardavi.</p>
+    <img src="${f.url}" alt="Foto ${n}" style="height:84px;width:auto;max-height:none;margin:0 0 6px;border-radius:8px">
+    ${cur.piante.length > 1 ? `<div class="chips">${cur.piante.map(q => `<button data-pp="${q.id}" class="${q === p ? 'si' : ''}">${esc(q.nome)}</button>`).join('')}</div>` : ''}
+    <div class="zoom"><canvas class="pianta" width="${p.w}" height="${p.h}" aria-label="Planimetria: segna il punto di ripresa"></canvas></div><p class="nota">Allarga con due dita per ingrandire e spostarti.</p>
+    <button class="btn pieno" data-a="ok">Fatto</button>${f.cono ? '<button class="btn" data-a="togli">Togli il punto</button>' : ''}<button class="btn" data-a="no">Annulla</button>`;
+  const monta = () => {
+    mostraFoglio(html());
+    const c = $('canvas.pianta'), L = Math.max(p.w, p.h), ridisegna = () => im && disegnaPianta(c, im, p, 1, { fid: f.id, cono: tmp });
+    im = null; immaginePianta(p).then(i => { im = i; ridisegna(); }, console.error);
+    const pt = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * p.w / r.width, (e.clientY - r.top) * p.h / r.height]; };
+    let prima = null;
+    const zm = zoomabile(c, {
+      giu: e => { const [a, b] = pt(e); prima = tmp; giu = [a, b]; tmp = { pianta: p.id, x: Math.round(a), y: Math.round(b), ang: tmp?.pianta === p.id ? tmp.ang : -Math.PI / 2 }; ridisegna(); },
+      muovi: e => { if (!giu) return; const [a, b] = pt(e); if (Math.hypot(a - giu[0], b - giu[1]) > L / (80 * zm.scala())) { tmp.ang = Math.atan2(b - giu[1], a - giu[0]); ridisegna(); } },
+      su: () => giu = null,
+      annulla: () => { if (giu) { tmp = prima; giu = null; ridisegna(); } }
+    });
+    $('#foglio .fg').onclick = async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.pp) { p = cur.piante.find(q => q.id === b.dataset.pp); if (tmp?.pianta !== p.id) tmp = null; return monta(); }
+      const a = b.dataset.a; if (!a) return;
+      if (a === 'ok') { if (!tmp) return avvisa('Tocca sulla planimetria il punto da cui hai scattato.'); f.cono = tmp; }
+      if (a === 'togli') f.cono = null;
+      if (a !== 'no') { salva(); await salvaFoto(f); }
+      schedaFoto(f);
+    };
+  };
+  monta();
+}
+function schedaPianta(p) {
+  mostraFoglio(`<h2>Disegna gli ambienti</h2><p class="guida">Trascina il dito da un angolo all’altro dell’ambiente e stacca: ti chiedo il nome. Tocca un ambiente già segnato per rinominarlo o toglierlo.</p>
+    <div class="zoom"><canvas class="pianta" width="${p.w}" height="${p.h}" aria-label="Planimetria: disegna gli ambienti col dito"></canvas></div><p class="nota">Allarga con due dita per ingrandire: così prendi bene anche corridoi e stanze piccole.</p>
+    <div class="ambiente" id="amb" hidden><label for="an">Nome dell’ambiente</label><input id="an" autocapitalize="sentences" placeholder="Scrivi o scegli qui sotto">
+      <div class="chips">${AMBIENTI.map(a => `<button data-amb="${esc(a)}">${esc(a)}</button>`).join('')}</div>
+      <div class="due"><button class="btn pieno" data-a="okamb">Conferma</button><button class="btn" data-a="viaamb">Togli ambiente</button></div></div>
+    <label for="pnome">Nome della planimetria</label><input id="pnome" value="${esc(p.nome)}" placeholder="Es. Piano terra">
+    <button class="btn" data-a="annulla">Annulla l’ultimo ambiente</button>
+    <button class="btn pieno" data-a="fatto">Fatto</button>
+    <button class="link via" data-a="via">Elimina questa planimetria</button>`);
+  const c = $('canvas.pianta'), x = c.getContext('2d'), amb = $('#amb'), an = $('#an'), L = Math.max(p.w, p.h);
+  let tratto = null, aperta = null, nuova = false, im = null;
+  const ridisegna = rett => im && disegnaPianta(c, im, p, 1, { sel: aperta, rett });
+  immaginePianta(p).then(i => { im = i; ridisegna(); }, console.error);
+  const pt = e => { const r = c.getBoundingClientRect(); return [Math.max(0, Math.min(p.w, (e.clientX - r.left) * p.w / r.width)), Math.max(0, Math.min(p.h, (e.clientY - r.top) * p.h / r.height))]; };
+  const unico = n => { const usati = new Set(p.zone.filter(z => z !== aperta).map(z => z.nome.toLowerCase())); if (!usati.has(n.toLowerCase())) return n; let i = 2; while (usati.has(`${n} ${i}`.toLowerCase())) i++; return `${n} ${i}`; };
+  const chiedi = (z, n) => { aperta = z; nuova = n; an.value = z.nome; amb.hidden = false; ridisegna(); an.focus({ preventScroll: true }); amb.scrollIntoView({ block: 'nearest' }); };
+  const chiudiNome = () => { aperta = null; amb.hidden = true; an.blur(); ridisegna(); };
+  const conferma = nome => { aperta.nome = unico((nome ?? an.value).trim() || `Ambiente ${p.zone.indexOf(aperta) + 1}`); salva(); chiudiNome(); };
+  const rettangolo = t => [Math.min(t[0][0], t[1][0]), Math.min(t[0][1], t[1][1]), Math.max(t[0][0], t[1][0]), Math.max(t[0][1], t[1][1])];
+  const zm = zoomabile(c, {
+    giu: e => { if (aperta) return avvisa('Prima dai un nome all’ambiente appena segnato.'); const q = pt(e); tratto = [q, q]; },
+    muovi: e => { if (!tratto) return; tratto[1] = pt(e); ridisegna(rettangolo(tratto)); },
+    annulla: () => { if (tratto) { tratto = null; ridisegna(); } },
+    su: e => {
+      const t = tratto; tratto = null; if (!t) return;
+      const [a, b, f, g] = rettangolo(t), k = zm.scala(), min = L / (40 * k), tocco = L / (60 * k);
+      if (f - a < min || g - b < min) {
+        const z = (f - a < tocco && g - b < tocco) && [...p.zone].reverse().find(z => dentro(t[0], z.pts));
+        if (z && e.type === 'pointerup') chiedi(z, false); else { if (f - a > tocco || g - b > tocco) avvisa('Rettangolo troppo stretto: trascina da un angolo all’altro della stanza.'); ridisegna(); }
+        return;
+      }
+      const z = { id: nid(), nome: '', colore: COLORI[p.zone.length % COLORI.length], pts: [[a, b], [f, b], [f, g], [a, g]].map(q => q.map(Math.round)) };
+      p.zone.push(z); salva(); chiedi(z, true);
+    }
+  });
+  const d = $('#foglio .fg');
+  d.oninput = e => { if (e.target.id === 'pnome') { p.nome = e.target.value; salva(); } };
+  an.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); conferma(); } };
+  d.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.amb) return conferma(b.dataset.amb);
+    const a = b.dataset.a;
+    if (a === 'okamb') return conferma();
+    if (a === 'viaamb') { if (!nuova && !confirm(`Tolgo «${aperta.nome}»?`)) return; p.zone.splice(p.zone.indexOf(aperta), 1); salva(); return chiudiNome(); }
+    if (a === 'annulla') { if (aperta) return avvisa('Prima conferma o togli l’ambiente aperto.'); if (!p.zone.length) return avvisa('Non ci sono ambienti da annullare.'); p.zone.pop(); salva(); return ridisegna(); }
+    if (a === 'via') { if (!confirm('Elimino questa planimetria con i suoi ambienti?')) return; cur.piante.splice(cur.piante.indexOf(p), 1); salva(); }
+    if (a === 'fatto' && aperta) conferma();
+    if (!p.nome.trim()) { p.nome = 'Planimetria'; salva(); }
+    $('#foglio').close();
+  };
+}
+
 /* ---------- Schermate ---------- */
 const campo = (k, et, o = {}) => `<div><label for="c-${k}">${et}</label><input id="c-${k}" data-k="${k}" type="${o.type || 'text'}" value="${esc(cur[k])}" placeholder="${o.ph || ''}" ${o.extra || ''}></div>`;
 const area = (k, et, ph) => `<label for="c-${k}">${et}</label><textarea id="c-${k}" data-k="${k}" placeholder="${ph}">${esc(cur[k])}</textarea>`;
 const scelte = (k, l) => `<div class="chips">${l.map(x => `<button data-scegli="${k}" data-v="${esc(x)}" class="${cur[k] === x ? 'si' : ''}">${esc(x)}</button>`).join('')}</div>`;
 
 const VISTE = [
-  () => `<h2>Dove sei?</h2><p class="guida">Premi il pulsante: trovo io la posizione del cantiere.</p>
+  () => `<h2>Intestazione del verbale</h2><p class="guida">Per chi fai questo sopralluogo?</p><div class="chips">${Object.entries(STUDI).map(([k, s]) => `<button data-scegli="studio" data-v="${k}" class="${cur.studio === k ? 'si' : ''}">${s.nome}</button>`).join('')}</div>
+    <h2 style="margin-top:28px">Dove sei?</h2><p class="guida">Premi il pulsante: trovo io la posizione del cantiere.</p>
     <button class="btn pieno" data-a="gps">${I.pin}<span> ${cur.pos ? 'Aggiorna la posizione' : 'Trova dove sono'}</span></button>
     ${cur.pos ? `<p class="nota">Posizione salvata: <a href="${mappa(cur.pos)}" target="_blank" rel="noopener">${coord(cur.pos)}</a></p>` : '<p class="nota">Per ricavare l’indirizzo, le coordinate vengono inviate al servizio mappe OpenStreetMap.</p>'}
     ${campo('indirizzo', 'Indirizzo')}${campo('cantiere', 'Nome del cantiere', { ph: 'Es. Ristrutturazione Rossi' })}
     <span class="eti">Tipo di sopralluogo</span>${scelte('tipo', TIPI)}
     <div class="due">${campo('data', 'Data', { type: 'date' })}${campo('inizio', 'Ora inizio', { type: 'time' })}</div>
     <h3>Dati della pratica</h3>${campo('committente', 'Committente')}${campo('impresa', 'Impresa esecutrice')}${campo('pratica', 'Titolo edilizio o pratica', { ph: 'Es. CILA prot. 1234/2026' })}
-    <h3>Meteo</h3>${scelte('meteo', METEO)}${campo('temp', 'Temperatura (°C)', { extra: 'inputmode="text"' })}
-    <h3>Intestazione del verbale</h3><div class="chips">${Object.entries(STUDI).map(([k, s]) => `<button data-scegli="studio" data-v="${k}" class="${cur.studio === k ? 'si' : ''}">${s.nome}</button>`).join('')}</div>`,
+`,
 
   () => `<h2>Chi è presente?</h2><p class="guida">Aggiungi tutte le persone: alla fine potranno firmare sullo schermo.</p>
     <button class="btn pieno" data-a="persona">Aggiungi una persona</button>
     <ul class="lista">${cur.presenti.map((p, i) => `<li><button class="apri" data-persona="${i}"><b>${esc(p.nome || 'Senza nome')}</b><small>${esc([p.ruolo, p.ditta].filter(Boolean).join(' · ') || 'Ruolo da indicare')}</small></button></li>`).join('')}</ul>
     <div id="rubrica"></div>`,
+
+  () => `<h2>Planimetria</h2><p class="guida">Carica la planimetria catastale (PDF o immagine) e trascina il dito sopra ogni ambiente per segnarlo con un rettangolo: ti chiedo subito il nome. Facoltativo.</p>
+    <button class="btn pieno" data-a="pianta">${cur.piante.length ? 'Aggiungi un’altra planimetria' : 'Carica la planimetria'}</button>
+    ${cur.piante.length ? cur.piante.map((p, i) => `<div class="pianta-sch"><button class="apri" data-pianta="${i}"><canvas data-anteprima="${i}" aria-label="${esc(p.nome)}"></canvas><b>${esc(p.nome)}</b><small>${p.zone.length ? p.zone.map(z => esc(z.nome)).join(' · ') : 'Nessun ambiente: tocca per disegnarli'}</small></button></div>`).join('') : '<p class="nota">Dopo, nel passo Foto, potrai segnare su questa planimetria da dove hai scattato ogni foto.</p>'}`,
 
   () => `<h2>Fotografa il cantiere</h2><p class="guida">Dopo ogni scatto scrivi o detta subito la descrizione. Data e posizione si salvano da sole.</p>
     <button class="btn pieno" data-a="scatta">${I.cam} Scatta una foto</button><button class="btn" data-a="libreria">Prendi dalla libreria dell’iPhone</button>
@@ -241,12 +445,12 @@ function mancanze() {
   if (!cur.cantiere) m.push(['Manca il nome del cantiere', 0]);
   if (!cur.indirizzo) m.push(['Manca l’indirizzo', 0]);
   if (!cur.tipo) m.push(['Manca il tipo di sopralluogo', 0]);
-  if (!foto.length) m.push(['Nessuna foto', 2]);
-  if (senza) m.push([`Foto senza descrizione: ${senza}`, 2]);
-  if (nogps) m.push([`Foto senza posizione: ${nogps}`, 2]);
-  if (!cur.fine) m.push(['Manca l’ora di fine', 4]);
-  if (firme.length < cur.presenti.length) m.push([`Firme mancanti: ${cur.presenti.length - firme.length}`, 5]);
-  if (firme.some(p => p.firma.ts < cur.mod)) m.push(['Hai modificato i dati dopo le firme: valuta se farlo rifirmare', 5]);
+  if (!foto.length) m.push(['Nessuna foto', 3]);
+  if (senza) m.push([`Foto senza descrizione: ${senza}`, 3]);
+  if (nogps) m.push([`Foto senza posizione: ${nogps}`, 3]);
+  if (!cur.fine) m.push(['Manca l’ora di fine', 5]);
+  if (firme.length < cur.presenti.length) m.push([`Firme mancanti: ${cur.presenti.length - firme.length}`, 6]);
+  if (firme.some(p => p.firma.ts < cur.mod)) m.push(['Hai modificato i dati dopo le firme: valuta se farlo rifirmare', 6]);
   return m;
 }
 
@@ -261,10 +465,11 @@ async function disegna(fermo) {
       (l.length ? `<ul class="lista">${l.map(s => `<li><button class="apri" data-apri="${s.id}"><b>${esc(s.cantiere || s.indirizzo || 'Senza nome')}</b><small>${dataIt(s.data)}${s.tipo ? ' · ' + esc(s.tipo) : ''} · arrivato a: ${PASSI[s.passo]}</small></button><div class="az"><button class="link" data-copia="${s.id}">Nuova visita</button>${s.pos || s.indirizzo ? `<a class="link" style="line-height:44px" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr=${s.pos ? s.pos.lat + ',' + s.pos.lon : encodeURIComponent(s.indirizzo)}">Portami lì</a>` : ''}<button class="link via" data-elimina="${s.id}">Elimina</button></div></li>`).join('')}</ul>` : '<p class="vuoto">Qui troverai i sopralluoghi salvati.</p>') +
       '<p class="nota">I sopralluoghi restano solo su questo telefono. A fine visita salva sempre PDF, Word e foto su Google Drive.</p>';
   } else {
-    t.innerHTML = `<div class="cima"><button data-a="home">Chiudi</button><b>${cur.passo + 1} di 7 · ${PASSI[cur.passo]}</b></div><div class="passi">${PASSI.map((p, i) => `<button data-vai="${i}" aria-label="Vai a ${p}" class="${i === cur.passo ? 'ora' : i < cur.passo ? 'fatto' : ''}"></button>`).join('')}</div>`;
+    t.innerHTML = `<div class="cima"><button data-a="home">Chiudi</button><b>${cur.passo + 1} di ${PASSI.length} · ${PASSI[cur.passo]}</b></div><div class="passi">${PASSI.map((p, i) => `<button data-vai="${i}" aria-label="Vai a ${p}" class="${i === cur.passo ? 'ora' : i < cur.passo ? 'fatto' : ''}"></button>`).join('')}</div>`;
     v.innerHTML = VISTE[cur.passo]();
-    b.innerHTML = `<button class="btn" data-a="indietro">${cur.passo ? 'Indietro' : 'Esci'}</button><button class="cam" data-a="scatta" aria-label="Scatta una foto">${I.cam}</button><button class="btn pieno" data-a="avanti">${cur.passo < 6 ? 'Avanti' : 'Fine'}</button>`;
+    b.innerHTML = `<button class="btn" data-a="indietro">${cur.passo ? 'Indietro' : 'Esci'}</button><button class="cam" data-a="scatta" aria-label="Scatta una foto">${I.cam}</button><button class="btn pieno" data-a="avanti">${cur.passo < PASSI.length - 1 ? 'Avanti' : 'Fine'}</button>`;
     if (cur.passo === 1) rubrica();
+    if (cur.passo === 2) anteprime();
   }
   scrollTo(0, fermo ? y : 0);
 }
@@ -315,7 +520,7 @@ async function crea(btn) {
     const b = [], pieni = r => r.filter(x => x[1]);
     b.push({ t: 'titolo', testo: 'Verbale di sopralluogo' });
     b.push({ t: 'p', testo: [s.cantiere, s.tipo].filter(Boolean).join(' — ') || 'Cantiere', b: 1 });
-    b.push({ t: 'h', testo: 'Dati generali' }, { t: 'kv', righe: pieni([['Data', dataIt(s.data)], ['Orario', s.inizio && s.fine ? `dalle ${s.inizio} alle ${s.fine}` : s.inizio && `inizio ore ${s.inizio}`], ['Indirizzo', s.indirizzo], ['Coordinate', s.pos && coord(s.pos)], ['Committente', s.committente], ['Impresa esecutrice', s.impresa], ['Titolo edilizio', s.pratica], ['Meteo', [s.meteo, s.temp && s.temp + ' °C'].filter(Boolean).join(', ')], ['Redatto da', st.nome]]) });
+    b.push({ t: 'h', testo: 'Dati generali' }, { t: 'kv', righe: pieni([['Data', dataIt(s.data)], ['Orario', s.inizio && s.fine ? `dalle ${s.inizio} alle ${s.fine}` : s.inizio && `inizio ore ${s.inizio}`], ['Indirizzo', s.indirizzo], ['Coordinate', s.pos && coord(s.pos)], ['Committente', s.committente], ['Impresa esecutrice', s.impresa], ['Titolo edilizio', s.pratica], ['Redatto da', st.nome]]) });
     if (s.presenti.length) b.push({ t: 'h', testo: 'Persone presenti' }, { t: 'tab', testa: ['Nome', 'Ruolo', 'Impresa o ente'], largh: [36, 32, 32], righe: s.presenti.map(p => [p.nome, p.ruolo, p.ditta]) });
     if (s.lavori.trim()) b.push({ t: 'h', testo: 'Lavori in corso e avanzamento' }, { t: 'p', testo: s.lavori.trim() });
     const ver = Object.values(VERIFICHE).flat().filter(v => s.verifiche[v]?.e);
@@ -324,10 +529,16 @@ async function crea(btn) {
     const crit = f => f.cosa && /Criticità|Sicurezza/.test(f.cat);
     const az = [...s.azioni.map(a => [a.cosa + (a.prec ? ` (dalla visita del ${dataIt(a.prec)})` : ''), a.chi, a.fatto ? 'Risolta' : dataIt(a.entro)]), ...foto.flatMap((f, i) => crit(f) ? [[`${f.cosa} (foto ${i + 1})`, f.chi, dataIt(f.entro)]] : [])];
     if (az.length) b.push({ t: 'h', testo: 'Prescrizioni e azioni da svolgere' }, { t: 'tab', testa: ['Cosa', 'Chi', 'Entro'], largh: [58, 25, 17], righe: az });
+    const piene = s.piante;
+    if (piene.length) b.push({ t: 'h', testo: piene.length > 1 ? 'Planimetrie' : 'Planimetria' });
+    for (const p of piene) {
+      const fz = z => foto.flatMap((f, i) => f.zona.trim().toLowerCase() === z.nome.trim().toLowerCase() ? [i + 1] : []);
+      b.push({ t: 'pianta', img: await piantaJpeg(p, 1800), titolo: p.nome, righe: p.zone.map(z => { const n = fz(z); return z.nome + (n.length ? ` — foto ${n.join(', ')}` : ''); }).concat(foto.some(f => f.cono?.pianta === p.id) ? ['I numeri nei coni visivi corrispondono alle foto della documentazione fotografica.'] : []) });
+    }
     if (foto.length) b.push({ t: 'h', testo: 'Documentazione fotografica' });
     for (const [i, f] of foto.entries()) {
       btn.textContent = `Preparo la foto ${i + 1} di ${foto.length}…`;
-      b.push({ t: 'foto', img: await timbrata(f, 1300), titolo: `Foto ${i + 1}${f.cat ? ' — ' + f.cat : ''}`, righe: [f.zona && 'Zona: ' + f.zona, f.ts ? 'Data: ' + quando(f.ts) : 'Data non presente nella foto', f.lat != null ? 'Posizione: ' + coord(f) : 'Posizione non disponibile'].filter(Boolean), testo: f.desc.trim(), rosso: crit(f) ? 'Da fare: ' + f.cosa : '' });
+      b.push({ t: 'foto', img: await timbrata(f, 1300), titolo: `Foto ${i + 1}${f.cat ? ' — ' + f.cat : ''}`, righe: [f.zona && 'Zona: ' + f.zona, f.cono && s.piante.some(p => p.id === f.cono.pianta) && 'Punto di ripresa: ' + s.piante.find(p => p.id === f.cono.pianta).nome, f.ts ? 'Data: ' + quando(f.ts) : 'Data non presente nella foto', f.lat != null ? 'Posizione: ' + coord(f) : 'Posizione non disponibile'].filter(Boolean), testo: f.desc.trim(), rosso: crit(f) ? 'Da fare: ' + f.cosa : '' });
     }
     if (s.prossimo) b.push({ t: 'p', testo: `Prossima visita prevista: ${dataIt(s.prossimo)}`, b: 1 });
     b.push({ t: 'h', testo: 'Firme' });
@@ -353,10 +564,10 @@ const vai = n => { cur.passo = n; salva(false); disegna(); };
 const AZIONI = {
   nuovo: async () => { const s = nuovoSop(); await apri(s); salva(); navigator.storage?.persist?.(); },
   home: chiudi, gps: trovaCantiere, crea,
-  scatta: () => $('#scatta').click(), libreria: () => $('#libreria').click(),
+  scatta: () => $('#scatta').click(), libreria: () => $('#libreria').click(), pianta: sceltaPianta,
   persona: () => schedaPersona(-1), azione: () => schedaAzione(-1),
   indietro: () => cur.passo ? vai(cur.passo - 1) : chiudi(),
-  avanti: () => cur.passo < 6 ? vai(cur.passo + 1) : chiudi()
+  avanti: () => cur.passo < PASSI.length - 1 ? vai(cur.passo + 1) : chiudi()
 };
 document.body.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || b.closest('dialog')) return;
@@ -376,6 +587,7 @@ document.body.addEventListener('click', async e => {
   else if (d.persona) schedaPersona(+d.persona);
   else if (d.azione) schedaAzione(+d.azione);
   else if (d.firma) schedaFirma(cur.presenti[d.firma]);
+  else if (d.pianta) schedaPianta(cur.piante[d.pianta]);
   else if (d.foto) schedaFoto(foto.find(f => f.id === d.foto));
   else if (d.inv) invia(d.inv);
 });

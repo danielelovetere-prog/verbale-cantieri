@@ -1,7 +1,8 @@
 // Fa funzionare l'app anche senza rete. A ogni modifica dei file: aumentare VERSIONE.
-const VERSIONE = 'sopralluoghi-v1';
+const VERSIONE = 'sopralluoghi-v10';
 const FILE = ['./', 'index.html', 'app.css', 'exif.js', 'documenti.js', 'app.js', 'manifest.webmanifest',
-  'img/logo-dlv.jpg', 'img/logo-nd.jpg', 'img/casa.png', 'img/icona-180.png', 'img/icona-192.png', 'img/icona-512.png'];
+  'img/logo-dlv.jpg', 'img/logo-nd.jpg', 'img/casa.png', 'img/icona-180.png', 'img/icona-192.png', 'img/icona-512.png',
+  'pdfjs/pdf.min.mjs', 'pdfjs/pdf.worker.min.mjs'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(VERSIONE).then(c => c.addAll(FILE.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
