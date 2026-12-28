@@ -142,15 +142,18 @@ const prove = f => `${f.ts ? 'Scattata il ' + quando(f.ts) : 'Data non presente 
   (f.lat != null ? `<a href="${mappa(f)}" target="_blank" rel="noopener">${coord(f)}</a>` : f.gps === 'cerco' ? 'Cerco la posizione…' : 'Posizione non disponibile');
 const opz = (l, v, vuota) => (vuota ? `<option value="">${vuota}</option>` : '') + l.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
 
-function mostraFoglio(html) { const d = $('#foglio'); d.innerHTML = `<div class="fg">${html}</div>`; if (!d.open) d.showModal(); d.scrollTop = 0; }
+function mostraFoglio(html) {
+  const d = $('#foglio'); d.innerHTML = `<div class="fg" tabindex="-1" autofocus>${html}</div>`; if (!d.open) d.showModal(); d.scrollTop = 0;
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) document.activeElement.blur(); // la tastiera si apre solo toccando un campo
+}
 function schedaFoto(f) {
   const n = foto.indexOf(f) + 1;
   mostraFoglio(`<img src="${f.url}" alt="Foto ${n}">
     <p class="prove" id="prove" data-id="${f.id}">${prove(f)}</p>
     <label for="fd">Descrizione della foto ${n}</label>
     <textarea id="fd" data-f="desc" placeholder="Cosa si vede? Tocca il microfono sulla tastiera per dettare.">${esc(f.desc)}</textarea>
-    <span class="eti">Tipo di foto</span><div class="chips">${CATEGORIE.map(c => `<button data-cat="${c}" class="${c === f.cat ? 'si' : ''}">${c}</button>`).join('')}</div>
-    <label for="fz">Zona o ambiente</label>${nomiAmbienti().length ? `<div class="chips">${nomiAmbienti().map(z => `<button data-zona="${esc(z)}" class="${z === f.zona ? 'si' : ''}">${esc(z)}</button>`).join('')}</div>` : ''}<input id="fz" data-f="zona" value="${esc(f.zona)}" list="zone" placeholder="Es. piano terra, bagno, facciata nord">
+    <label for="fcat">Tipo di foto</label><select id="fcat" data-f="cat">${opz(CATEGORIE, f.cat, 'Scegli il tipo')}</select>
+    <label for="${nomiAmbienti().length ? 'fzs' : 'fz'}">Zona o ambiente</label>${nomiAmbienti().length ? `<select id="fzs">${opz(nomiAmbienti(), f.zona, 'Scegli un ambiente della planimetria')}</select><p class="nota" style="margin:6px 0 4px">oppure scrivi:</p>` : ''}<input id="fz" data-f="zona" value="${esc(f.zona)}" list="zone" placeholder="Es. piano terra, bagno, facciata nord">
     <datalist id="zone">${[...new Set([...nomiAmbienti(), ...foto.map(x => x.zona)].filter(Boolean))].map(z => `<option value="${esc(z)}">`).join('')}</datalist>
     ${cur.piante.length ? `<button class="btn" data-a="cono">${f.cono ? 'Punto di ripresa segnato: modifica' : 'Segna sulla planimetria da dove l’hai scattata'}</button>` : ''}
     <div id="crit" ${/Criticità|Sicurezza/.test(f.cat) ? '' : 'hidden'}><label for="fc">Cosa va fatto</label><input id="fc" data-f="cosa" value="${esc(f.cosa)}" placeholder="Finisce tra le prescrizioni del verbale">
@@ -160,11 +163,15 @@ function schedaFoto(f) {
     <button class="link via" data-a="via">Elimina questa foto</button>`);
   const d = $('#foglio .fg'); let t;
   const segna = () => { salva(); clearTimeout(t); t = setTimeout(() => salvaFoto(f), 300); };
-  d.oninput = e => { if (e.target.dataset.f) { f[e.target.dataset.f] = e.target.value; segna(); } };
+  d.oninput = e => {
+    const k = e.target.dataset.f;
+    if (e.target.id === 'fzs') { f.zona = e.target.value; $('#fz').value = f.zona; return segna(); }
+    if (k) { f[k] = e.target.value; segna(); }
+    if (k === 'cat') $('#crit').hidden = !/Criticità|Sicurezza/.test(f.cat);
+    if (k === 'zona' && $('#fzs')) $('#fzs').value = nomiAmbienti().includes(f.zona) ? f.zona : '';
+  };
   d.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.zona != null) { f.zona = f.zona === b.dataset.zona ? '' : b.dataset.zona; $('#fz').value = f.zona; d.querySelectorAll('[data-zona]').forEach(x => x.classList.toggle('si', x.dataset.zona === f.zona)); return segna(); }
-    if (b.dataset.cat) { f.cat = f.cat === b.dataset.cat ? '' : b.dataset.cat; d.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('si', x.dataset.cat === f.cat)); $('#crit').hidden = !/Criticità|Sicurezza/.test(f.cat); return segna(); }
     if (b.dataset.a === 'cono') { clearTimeout(t); await salvaFoto(f); return schedaCono(f); }
     if (b.dataset.a === 'altra') $('#scatta').click(); // prima di ogni attesa: iPhone lo richiede
     if (b.dataset.a === 'via') {
@@ -213,10 +220,17 @@ function disegnaPianta(c, im, p, k, o = {}) {
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
   x.lineJoin = x.lineCap = 'round';
   const campo = (traccia, col, forte) => { x.beginPath(); traccia(); x.closePath(); x.globalAlpha = forte ? .22 : .1; x.fillStyle = col; x.fill(); x.globalAlpha = .85; x.lineWidth = sottile; x.strokeStyle = col; x.stroke(); x.globalAlpha = 1; };
-  for (const z of p.zone) campo(() => z.pts.forEach(([a, b], i) => x[i ? 'lineTo' : 'moveTo'](a * k, b * k)), z.colore, z === o.sel);
+  if (!o.verbale) for (const z of p.zone) campo(() => z.pts.forEach(([a, b], i) => x[i ? 'lineTo' : 'moveTo'](a * k, b * k)), z.colore, z === o.sel);
   if (o.rett) { const [a, b, e, f] = o.rett; campo(() => x.rect(a, b, e - a, f - b), COLORI[p.zone.length % COLORI.length], true); }
   const fs = Math.max(9, L / 80); x.font = `500 ${fs}px Helvetica, Arial, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-  for (const z of p.zone) { if (!z.nome) continue; const [a, b] = centro(z.pts); x.lineWidth = fs / 4; x.strokeStyle = '#ffffffd9'; x.strokeText(z.nome, a * k, b * k); x.fillStyle = '#3a3a3a'; x.fillText(z.nome, a * k, b * k); }
+  if (o.verbale) {
+    x.font = `500 ${fs * 1.1}px Helvetica, Arial, sans-serif`;
+    for (const z of p.zone) {
+      if (!z.nome) continue; const [a, b] = centro(z.pts), w = x.measureText(z.nome).width + fs * .9, h = fs * 1.75;
+      x.fillStyle = '#fff'; x.fillRect(a * k - w / 2, b * k - h / 2, w, h); x.lineWidth = sottile; x.strokeStyle = '#1d1d1d'; x.strokeRect(a * k - w / 2, b * k - h / 2, w, h);
+      x.fillStyle = '#111'; x.fillText(z.nome, a * k, b * k + fs * .05);
+    }
+  } else for (const z of p.zone) { if (!z.nome) continue; const [a, b] = centro(z.pts); x.lineWidth = fs / 4; x.strokeStyle = '#ffffffd9'; x.strokeText(z.nome, a * k, b * k); x.fillStyle = '#3a3a3a'; x.fillText(z.nome, a * k, b * k); }
   const R = L / 13, ap = Math.PI / 6, rc = Math.max(7, L / 95);
   foto.forEach((g, i) => {
     const q = g.id === o.fid ? o.cono : g.cono; if (!q || q.pianta !== p.id) return;
@@ -229,7 +243,7 @@ function disegnaPianta(c, im, p, k, o = {}) {
   x.textAlign = 'start'; x.textBaseline = 'alphabetic';
 }
 async function piantaJpeg(p, max) {
-  const k = Math.min(1, max / Math.max(p.w, p.h)), c = suTela(p.w * k, p.h * k); await rendiPianta(c, p, k);
+  const k = Math.min(1, max / Math.max(p.w, p.h)), c = suTela(p.w * k, p.h * k); await rendiPianta(c, p, k, { verbale: true });
   return { bytes: new Uint8Array(await (await jpeg(c, .88)).arrayBuffer()), w: c.width, h: c.height };
 }
 function anteprime() {
@@ -238,7 +252,7 @@ function anteprime() {
 async function pdfPagine(file) {
   const pdfjs = await import('./pdfjs/pdf.min.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs/pdf.worker.min.mjs', location.href).href;
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }), doc = await task.promise, out = [];
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), wasmUrl: new URL('pdfjs/wasm/', location.href).href }), doc = await task.promise, out = [];
   try {
     for (let i = 1; i <= Math.min(doc.numPages, 10); i++) {
       const pg = await doc.getPage(i), v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 2200 / Math.max(v1.width, v1.height) });
@@ -308,7 +322,7 @@ function schedaCono(f) {
   const n = foto.indexOf(f) + 1; let p = cur.piante.find(q => q.id === f.cono?.pianta) || cur.piante[0], tmp = f.cono ? { ...f.cono } : null, im = null, giu = null;
   const html = () => `<h2>Da dove hai scattato la foto ${n}?</h2><p class="guida">Tocca il punto in cui eri e, senza staccare, trascina il dito verso dove guardavi.</p>
     <img src="${f.url}" alt="Foto ${n}" style="height:84px;width:auto;max-height:none;margin:0 0 6px;border-radius:8px">
-    ${cur.piante.length > 1 ? `<div class="chips">${cur.piante.map(q => `<button data-pp="${q.id}" class="${q === p ? 'si' : ''}">${esc(q.nome)}</button>`).join('')}</div>` : ''}
+    ${cur.piante.length > 1 ? `<label for="pps">Planimetria</label><select id="pps">${cur.piante.map(q => `<option value="${q.id}"${q === p ? ' selected' : ''}>${esc(q.nome)}</option>`).join('')}</select>` : ''}
     <div class="zoom"><canvas class="pianta" width="${p.w}" height="${p.h}" aria-label="Planimetria: segna il punto di ripresa"></canvas></div><p class="nota">Allarga con due dita per ingrandire e spostarti.</p>
     <button class="btn pieno" data-a="ok">Fatto</button>${f.cono ? '<button class="btn" data-a="togli">Togli il punto</button>' : ''}<button class="btn" data-a="no">Annulla</button>`;
   const monta = () => {
@@ -323,9 +337,9 @@ function schedaCono(f) {
       su: () => giu = null,
       annulla: () => { if (giu) { tmp = prima; giu = null; ridisegna(); } }
     });
+    $('#foglio .fg').onchange = e => { if (e.target.id === 'pps') { p = cur.piante.find(q => q.id === e.target.value); if (tmp?.pianta !== p.id) tmp = null; monta(); } };
     $('#foglio .fg').onclick = async e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.pp) { p = cur.piante.find(q => q.id === b.dataset.pp); if (tmp?.pianta !== p.id) tmp = null; return monta(); }
       const a = b.dataset.a; if (!a) return;
       if (a === 'ok') { if (!tmp) return avvisa('Tocca sulla planimetria il punto da cui hai scattato.'); f.cono = tmp; }
       if (a === 'togli') f.cono = null;
@@ -338,8 +352,8 @@ function schedaCono(f) {
 function schedaPianta(p) {
   mostraFoglio(`<h2>Disegna gli ambienti</h2><p class="guida">Trascina il dito da un angolo all’altro dell’ambiente e stacca: ti chiedo il nome. Tocca un ambiente già segnato per rinominarlo o toglierlo.</p>
     <div class="zoom"><canvas class="pianta" width="${p.w}" height="${p.h}" aria-label="Planimetria: disegna gli ambienti col dito"></canvas></div><p class="nota">Allarga con due dita per ingrandire: così prendi bene anche corridoi e stanze piccole.</p>
-    <div class="ambiente" id="amb" hidden><label for="an">Nome dell’ambiente</label><input id="an" autocapitalize="sentences" placeholder="Scrivi o scegli qui sotto">
-      <div class="chips">${AMBIENTI.map(a => `<button data-amb="${esc(a)}">${esc(a)}</button>`).join('')}</div>
+    <div class="ambiente" id="amb" hidden><label for="asel">Che ambiente è?</label><select id="asel">${opz(AMBIENTI, '', 'Scegli dall’elenco')}</select>
+      <label for="an" style="margin-top:8px">oppure scrivi il nome</label><input id="an" autocapitalize="sentences" placeholder="Es. Camera matrimoniale">
       <div class="due"><button class="btn pieno" data-a="okamb">Conferma</button><button class="btn" data-a="viaamb">Togli ambiente</button></div></div>
     <label for="pnome">Nome della planimetria</label><input id="pnome" value="${esc(p.nome)}" placeholder="Es. Piano terra">
     <button class="btn" data-a="annulla">Annulla l’ultimo ambiente</button>
@@ -351,7 +365,7 @@ function schedaPianta(p) {
   immaginePianta(p).then(i => { im = i; ridisegna(); }, console.error);
   const pt = e => { const r = c.getBoundingClientRect(); return [Math.max(0, Math.min(p.w, (e.clientX - r.left) * p.w / r.width)), Math.max(0, Math.min(p.h, (e.clientY - r.top) * p.h / r.height))]; };
   const unico = n => { const usati = new Set(p.zone.filter(z => z !== aperta).map(z => z.nome.toLowerCase())); if (!usati.has(n.toLowerCase())) return n; let i = 2; while (usati.has(`${n} ${i}`.toLowerCase())) i++; return `${n} ${i}`; };
-  const chiedi = (z, n) => { aperta = z; nuova = n; an.value = z.nome; amb.hidden = false; ridisegna(); an.focus({ preventScroll: true }); amb.scrollIntoView({ block: 'nearest' }); };
+  const chiedi = (z, n) => { aperta = z; nuova = n; an.value = z.nome; $('#asel').value = ''; amb.hidden = false; ridisegna(); amb.scrollIntoView({ block: 'nearest' }); };
   const chiudiNome = () => { aperta = null; amb.hidden = true; an.blur(); ridisegna(); };
   const conferma = nome => { aperta.nome = unico((nome ?? an.value).trim() || `Ambiente ${p.zone.indexOf(aperta) + 1}`); salva(); chiudiNome(); };
   const rettangolo = t => [Math.min(t[0][0], t[1][0]), Math.min(t[0][1], t[1][1]), Math.max(t[0][0], t[1][0]), Math.max(t[0][1], t[1][1])];
@@ -373,10 +387,10 @@ function schedaPianta(p) {
   });
   const d = $('#foglio .fg');
   d.oninput = e => { if (e.target.id === 'pnome') { p.nome = e.target.value; salva(); } };
+  d.onchange = e => { if (e.target.id === 'asel' && e.target.value && aperta) conferma(e.target.value); };
   an.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); conferma(); } };
   d.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.amb) return conferma(b.dataset.amb);
     const a = b.dataset.a;
     if (a === 'okamb') return conferma();
     if (a === 'viaamb') { if (!nuova && !confirm(`Tolgo «${aperta.nome}»?`)) return; p.zone.splice(p.zone.indexOf(aperta), 1); salva(); return chiudiNome(); }
@@ -399,7 +413,7 @@ const VISTE = [
     <button class="btn pieno" data-a="gps">${I.pin}<span> ${cur.pos ? 'Aggiorna la posizione' : 'Trova dove sono'}</span></button>
     ${cur.pos ? `<p class="nota">Posizione salvata: <a href="${mappa(cur.pos)}" target="_blank" rel="noopener">${coord(cur.pos)}</a></p>` : '<p class="nota">Per ricavare l’indirizzo, le coordinate vengono inviate al servizio mappe OpenStreetMap.</p>'}
     ${campo('indirizzo', 'Indirizzo')}${campo('cantiere', 'Nome del cantiere', { ph: 'Es. Ristrutturazione Rossi' })}
-    <span class="eti">Tipo di sopralluogo</span>${scelte('tipo', TIPI)}
+    <div><label for="c-tipo">Tipo di sopralluogo</label><select id="c-tipo" data-k="tipo">${opz(TIPI, cur.tipo, 'Scegli il tipo')}</select></div>
     <div class="due">${campo('data', 'Data', { type: 'date' })}${campo('inizio', 'Ora inizio', { type: 'time' })}</div>
     <h3>Dati della pratica</h3>${campo('committente', 'Committente')}${campo('impresa', 'Impresa esecutrice')}${campo('pratica', 'Titolo edilizio o pratica', { ph: 'Es. CILA prot. 1234/2026' })}
 `,
@@ -477,8 +491,8 @@ async function rubrica() {
   const s = cur, visti = new Set(s.presenti.map(p => p.nome.trim().toLowerCase())), l = [];
   for (const x of await dbo('sop', 'readonly', o => o.getAll())) for (const { firma, ...p } of x.presenti) { const k = p.nome.trim().toLowerCase(); if (k && !visti.has(k)) { visti.add(k); l.push(p); } }
   const r = $('#rubrica'); if (!r || cur !== s || !l.length) return;
-  r.innerHTML = `<h3>Già incontrati</h3><div class="chips">${l.slice(0, 20).map((p, i) => `<button data-r="${i}">${esc(p.nome)}</button>`).join('')}</div>`;
-  r.onclick = e => { const b = e.target.closest('[data-r]'); if (b) { s.presenti.push({ ...l[b.dataset.r] }); salva(); disegna(true); } };
+  r.innerHTML = `<label for="rub">Aggiungi una persona già incontrata</label><select id="rub"><option value="">Scegli dall’elenco</option>${l.slice(0, 40).map((p, i) => `<option value="${i}">${esc(p.nome)}${p.ruolo ? ' — ' + esc(p.ruolo) : ''}</option>`).join('')}</select>`;
+  r.onchange = e => { if (e.target.value !== '') { s.presenti.push({ ...l[e.target.value] }); salva(); disegna(true); } };
 }
 
 /* ---------- Schede: persona, cosa da fare, firma ---------- */

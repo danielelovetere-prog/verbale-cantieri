@@ -87,3 +87,4 @@ canvas.pianta{display:block;max-width:100%;max-height:68vh;width:auto;height:aut
 .ambiente{position:sticky;bottom:0;z-index:2;background:var(--fondo);padding:10px 0 calc(10px + env(safe-area-inset-bottom));border-top:1px solid #0002}
 .pianta-sch{margin-top:16px}.pianta-sch .apri{display:block;width:100%}
 .pianta-sch canvas{display:block;width:100%;max-height:46vh;object-fit:contain;background:#fff;border-radius:10px;margin-bottom:8px}
+.fg:focus{outline:none}
