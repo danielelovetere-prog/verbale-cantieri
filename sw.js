@@ -1,5 +1,5 @@
 // Fa funzionare l'app anche senza rete. A ogni modifica dei file: aumentare VERSIONE.
-const VERSIONE = 'sopralluoghi-v12';
+const VERSIONE = 'sopralluoghi-v18';
 const FILE = ['./', 'index.html', 'app.css', 'exif.js', 'documenti.js', 'app.js', 'manifest.webmanifest',
   'img/logo-dlv.jpg', 'img/logo-nd.jpg', 'img/casa.png', 'img/icona-180.png', 'img/icona-192.png', 'img/icona-512.png',
   'pdfjs/pdf.min.mjs', 'pdfjs/pdf.worker.min.mjs',

@@ -82,9 +82,22 @@ canvas.firma{width:100%;height:auto;aspect-ratio:5/2;background:#fff;border:2px 
 #avviso.su{opacity:1;transform:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
-canvas.pianta{display:block;max-width:100%;max-height:68vh;width:auto;height:auto;background:#fff;touch-action:none;transform-origin:0 0}
-.zoom{width:fit-content;max-width:100%;margin:14px auto 0;overflow:hidden;border:1px solid #0003;border-radius:10px;touch-action:none;background:#fff}.zoom.zoomata{border-color:var(--ink)}
-.ambiente{position:sticky;bottom:0;z-index:2;background:var(--fondo);padding:10px 0 calc(10px + env(safe-area-inset-bottom));border-top:1px solid #0002}
+canvas.pianta{display:block;background:#fff;touch-action:none;transform-origin:0 0}
+.zoom{overflow:hidden;border:1px solid #0003;border-radius:10px;touch-action:none;background:#fff}.zoom.zoomata{border-color:var(--ink)}
+.ambiente{padding:8px 0 calc(8px + env(safe-area-inset-bottom))}.ambiente .btn{margin-top:8px}
 .pianta-sch{margin-top:16px}.pianta-sch .apri{display:block;width:100%}
 .pianta-sch canvas{display:block;width:100%;max-height:46vh;object-fit:contain;background:#fff;border-radius:10px;margin-bottom:8px}
 .fg:focus{outline:none}
+/* Pulsanti sempre visibili in fondo alle schede */
+.piede{position:sticky;bottom:0;z-index:3;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px;margin:18px -18px calc(-28px - env(safe-area-inset-bottom));padding:10px 18px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--riga)}
+.piede .btn{margin:0;min-height:50px;padding:8px 10px}.piede .btn svg{width:22px;height:22px}
+.fg>img{max-height:30vh}
+/* Planimetria a schermo intero: niente da scorrere, il dito sul disegno disegna e basta */
+.fg.strumento{height:100dvh;display:flex;flex-direction:column;padding-bottom:0;box-sizing:border-box}
+.fg.strumento .area{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin:8px 0}
+.fg.strumento .piede{margin-top:auto;margin-bottom:0}
+.fg.strumento select{margin-top:4px}
+.testa-str{display:flex;gap:10px;align-items:center}.testa-str img{height:56px;width:auto;border-radius:8px}
+.testa-str b{display:block;font-size:18px}.testa-str span{display:block;font-size:14px;line-height:1.3;color:#5f5a54}
+.pagina{display:block;width:100%;background:#fff;box-shadow:0 1px 5px #0003;margin:0 0 12px}
+.pianta-sch .apri b,.pianta-sch .apri small{display:block}
